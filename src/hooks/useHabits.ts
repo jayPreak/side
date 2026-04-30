@@ -1,16 +1,25 @@
 import { useState, useCallback } from 'react'
-import { Habit, HabitLog } from '../types'
+import { Habit, HabitLog, HabitKind, ColorName } from '../types'
 import { loadHabits, saveHabits, loadLog, saveLog } from '../store'
 
 export function useHabits() {
   const [habits, setHabits] = useState<Habit[]>(loadHabits)
   const [log, setLog] = useState<HabitLog>(loadLog)
 
-  const addHabit = useCallback((name: string, color: string) => {
+  const addHabit = useCallback((
+    name: string,
+    colorName: ColorName,
+    kind: HabitKind = 'check',
+    target = 1,
+    unit = ''
+  ) => {
     const newHabit: Habit = {
       id: crypto.randomUUID(),
       name,
-      color,
+      kind,
+      target,
+      unit,
+      colorName,
       createdAt: new Date().toISOString(),
     }
     setHabits(prev => {
@@ -34,25 +43,23 @@ export function useHabits() {
     })
   }, [])
 
-  const toggleHabit = useCallback((habitId: string, date: string) => {
+  const toggleHabit = useCallback((habit: Habit, date: string) => {
     setLog(prev => {
+      const cur = prev?.[habit.id]?.[date] ?? 0
+      let next: number
+      if (habit.kind === 'count') {
+        next = cur >= habit.target ? 0 : cur + 1
+      } else {
+        next = cur ? 0 : 1
+      }
       const updated = {
         ...prev,
-        [habitId]: {
-          ...prev[habitId],
-          [date]: !prev[habitId]?.[date],
-        },
+        [habit.id]: { ...(prev[habit.id] || {}), [date]: next },
       }
       saveLog(updated)
       return updated
     })
   }, [])
 
-  const totalStreak = habits.reduce((acc, h) => {
-    const today = new Date().toISOString().slice(0, 10)
-    const days = Object.keys(log[h.id] || {}).filter(d => d <= today && log[h.id][d])
-    return acc + days.length
-  }, 0)
-
-  return { habits, log, addHabit, deleteHabit, toggleHabit, totalStreak }
+  return { habits, log, addHabit, deleteHabit, toggleHabit }
 }
